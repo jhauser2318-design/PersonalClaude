@@ -286,6 +286,10 @@ def _context(conn) -> str:
     checks = service.net_worth_check(conn)
     if checks:
         lines.append("NET WORTH CHECK (possible problems; mention them if net worth comes up): " + " | ".join(c["text"] for c in checks))
+    data = service.data_checks(conn)
+    if data:
+        lines.append("DATA CHECK (the numbers may be off; mention it if income, spending or a month's totals come up): "
+                     + " | ".join(c["text"] for c in data))
     budgets = service.list_budgets(conn)
     lines += ["", "MONTHLY BUDGETS: " + (", ".join(f"{c} ${v:,.0f}" for c, v in budgets.items()) or "none set yet")]
     lines += ["", "CATEGORIES: " + ", ".join(service.CATEGORIES)]

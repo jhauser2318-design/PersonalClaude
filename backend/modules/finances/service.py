@@ -110,6 +110,13 @@ EFFECTIVE = ("CASE WHEN a.kind = 'loan' THEN 'Transfer' "
              "WHEN t.category IS NOT NULL THEN t.category "
              "WHEN t.transfer_with IS NOT NULL THEN 'Transfer' "
              f"ELSE COALESCE(m.category, '{UNCATEGORIZED}') END")
+# Spending counts money out, minus refunds. Money coming in that isn't sorted
+# yet (often a paycheck or a transfer) is left out of spending instead of
+# lowering it; it's shown separately as "unsorted money in" until sorted.
+def _counts_as_spending(c: str = EFFECTIVE, amount: str = "t.amount") -> str:
+    return f"({c} NOT IN ('Income', 'Transfer') AND NOT ({c} = '{UNCATEGORIZED}' AND {amount} > 0))"
+
+
 TX_SELECT = f"""
     SELECT t.*, {EFFECTIVE} AS eff_category,
            COALESCE(NULLIF(m.name, ''), NULLIF(t.payee, ''), t.description) AS merchant,
@@ -425,6 +432,72 @@ def net_worth_check(conn) -> list[dict]:
     return issues
 
 
+def data_checks(conn, month: str | None = None) -> list[dict]:
+    """Signs that the numbers on the Finances page may be wrong: a month with no
+    income, a stretch an account is missing, or a card whose amounts look reversed."""
+    today = date.today()
+    since = (today - timedelta(days=90)).isoformat()
+    issues = []
+    accounts = list_accounts(conn, include_hidden=False)
+
+    # 1. A month with no money in, while other months have some.
+    months = [m for m in last_months(4) if _has_data(conn, m)]
+    if month and month not in months and _has_data(conn, month):
+        months.append(month)
+    income = {m: totals(conn, *month_bounds(m))["income"] for m in months}
+    for m in months:
+        if income[m] > 0 or not any(v > 0 for v in income.values()):
+            continue
+        start, end = month_bounds(m)
+        deposits = [dict(r) for r in conn.execute(
+            f"""SELECT t.id, t.posted, t.amount, {EFFECTIVE} AS category, t.merchant_key,
+                       COALESCE(NULLIF(m.name, ''), NULLIF(t.payee, ''), t.description) AS merchant,
+                       COALESCE(NULLIF(a.nickname, ''), a.name) AS account_name
+                FROM fin_transactions t LEFT JOIN fin_merchants m ON m.key = t.merchant_key
+                JOIN fin_accounts a ON a.id = t.account_id
+                WHERE a.hidden = 0 AND a.kind NOT IN ('credit', 'loan') AND t.amount > 0 AND t.posted BETWEEN ? AND ?
+                ORDER BY t.amount DESC LIMIT 6""", (start, end))]
+        label = datetime.strptime(m, "%Y-%m").strftime("%B %Y")
+        if deposits:
+            text = (f"{label} shows no money in, but these deposits came in and aren't counted as income. "
+                    "If one is a paycheck or other income, tap “Count as income” (it applies to that payer from now on).")
+        else:
+            text = (f"{label} shows no money in, and no deposits at all were downloaded into your bank accounts that month. "
+                    "Those transactions are probably missing (a bank connection may have needed attention then). "
+                    "Tap Sync now: every sync re-downloads the last 90 days, so anything SimpleFIN still has is filled in.")
+        issues.append({"kind": "no_income", "month": m, "text": text, "deposits": deposits})
+
+    # 2. A stretch with no transactions in an account that's normally busy.
+    for a in accounts:
+        if a["kind"] == "loan":
+            continue
+        days = [r[0] for r in conn.execute("SELECT DISTINCT posted FROM fin_transactions WHERE account_id = ? "
+                                           "AND pending = 0 AND posted >= ? ORDER BY posted", (a["id"], since))]
+        if len(days) < 15:
+            continue  # a quiet account: gaps are normal
+        typical = 90 / len(days)
+        worst = max(((date.fromisoformat(b) - date.fromisoformat(x)).days, x, b) for x, b in zip(days, days[1:]))
+        if worst[0] >= max(10, typical * 5):
+            issues.append({"kind": "gap", "account_ids": [a["id"]],
+                           "text": f"{a['display_name']} has no transactions from {worst[1]} to {worst[2]} ({worst[0]} days), "
+                                   "though it usually has activity every few days. Some transactions are probably missing. "
+                                   "Tap Sync now to re-download the last 90 days; if the gap stays, SimpleFIN doesn't have them."})
+
+    # 3. A card whose purchases come in as positive amounts (reversed signs).
+    for a in accounts:
+        if a["kind"] != "credit":
+            continue
+        pos, neg = conn.execute("SELECT SUM(amount > 0), SUM(amount < 0) FROM fin_transactions WHERE account_id = ? "
+                                "AND posted >= ?", (a["id"], since)).fetchone()
+        pos, neg = pos or 0, neg or 0
+        if pos + neg >= 6 and pos > 2 * neg:
+            issues.append({"kind": "card_signs", "account_ids": [a["id"]],
+                           "text": f"Most of {a['display_name']}'s transactions are positive. On a card, purchases should be "
+                                   "negative, so its spending may be counted as money in. Check a few of its transactions, and tell "
+                                   "Claude if they're reversed."})
+    return issues
+
+
 # ---------------------------------------------------------------------------
 # Transactions
 # ---------------------------------------------------------------------------
@@ -653,14 +726,16 @@ def totals(conn, start: str, end: str) -> dict:
     row = conn.execute(
         f"""SELECT
               COALESCE(SUM(CASE WHEN c = 'Income' THEN amount END), 0) AS income,
-              COALESCE(-SUM(CASE WHEN c NOT IN ('Income', 'Transfer') THEN amount END), 0) AS spending,
+              COALESCE(-SUM(CASE WHEN {_counts_as_spending('c', 'amount')} THEN amount END), 0) AS spending,
+              COALESCE(SUM(CASE WHEN c = '{UNCATEGORIZED}' AND amount > 0 THEN amount END), 0) AS unsorted_in,
               COUNT(*) AS n
             FROM (SELECT t.amount, {EFFECTIVE} AS c FROM fin_transactions t
                   LEFT JOIN fin_merchants m ON m.key = t.merchant_key
                   JOIN fin_accounts a ON a.id = t.account_id
                   WHERE a.hidden = 0 AND t.posted BETWEEN ? AND ?)""", (start, end)).fetchone()
     income, spending = round(row["income"], 2), round(row["spending"], 2)
-    return {"income": income, "spending": spending, "net": round(income - spending, 2), "count": row["n"]}
+    return {"income": income, "spending": spending, "net": round(income - spending, 2), "count": row["n"],
+            "unsorted_in": round(row["unsorted_in"], 2)}
 
 
 def spending_by_category(conn, start: str, end: str) -> list[dict]:
@@ -668,7 +743,7 @@ def spending_by_category(conn, start: str, end: str) -> list[dict]:
         f"""SELECT {EFFECTIVE} AS category, -SUM(t.amount) AS spent, COUNT(*) AS n
             FROM fin_transactions t LEFT JOIN fin_merchants m ON m.key = t.merchant_key
             JOIN fin_accounts a ON a.id = t.account_id
-            WHERE a.hidden = 0 AND t.posted BETWEEN ? AND ? GROUP BY 1""", (start, end)).fetchall()
+            WHERE a.hidden = 0 AND t.posted BETWEEN ? AND ? AND {_counts_as_spending()} GROUP BY 1""", (start, end)).fetchall()
     out = [{"category": r["category"], "spent": round(r["spent"], 2), "count": r["n"]}
            for r in rows if r["category"] not in ("Income", "Transfer")]
     return sorted(out, key=lambda r: -r["spent"])
@@ -680,7 +755,7 @@ def spending_by_merchant(conn, start: str, end: str, limit: int = 15) -> list[di
                    {EFFECTIVE} AS category, -SUM(t.amount) AS spent, COUNT(*) AS n
             FROM fin_transactions t LEFT JOIN fin_merchants m ON m.key = t.merchant_key
             JOIN fin_accounts a ON a.id = t.account_id
-            WHERE a.hidden = 0 AND t.posted BETWEEN ? AND ? AND {EFFECTIVE} NOT IN ('Income', 'Transfer')
+            WHERE a.hidden = 0 AND t.posted BETWEEN ? AND ? AND {_counts_as_spending()}
             GROUP BY t.merchant_key ORDER BY spent DESC LIMIT ?""", (start, end, limit)).fetchall()
     return [{"merchant": r["merchant"], "category": r["category"], "spent": round(r["spent"], 2),
              "count": r["n"]} for r in rows]
@@ -772,7 +847,7 @@ def daily_series(conn, end: str, days: int = 30) -> list[dict]:
     rows = conn.execute(
         f"""SELECT t.posted AS d,
                    COALESCE(SUM(CASE WHEN {EFFECTIVE} = 'Income' THEN t.amount END), 0) AS income,
-                   COALESCE(-SUM(CASE WHEN {EFFECTIVE} NOT IN ('Income', 'Transfer') THEN t.amount END), 0) AS spending,
+                   COALESCE(-SUM(CASE WHEN {_counts_as_spending()} THEN t.amount END), 0) AS spending,
                    COUNT(*) AS n
             FROM fin_transactions t LEFT JOIN fin_merchants m ON m.key = t.merchant_key
             JOIN fin_accounts a ON a.id = t.account_id

@@ -68,7 +68,7 @@ with get_db() as c:
     assert service._guess_kind("Commerce Bank", "Auto 1234", 100) == "loan"
 print("reconnect ok")
 
-# The sync itself: a new account in a normal (2-week) sync triggers a full 90-day pull.
+# The sync itself: every sync asks for the last 90 days, once.
 from backend.modules.finances import simplefin, sync
 starts = []
 def fake_fetch(start, end=None):
@@ -79,9 +79,9 @@ def fake_fetch(start, end=None):
 simplefin.fetch_accounts = fake_fetch
 sync.assistant.categorize = lambda: 0
 sync._sync()
-assert len(starts) == 2 and (T - starts[1]).days >= 89 and (T - starts[0]).days < 60, starts
+assert len(starts) == 1 and (T - starts[0]).days >= 89, starts
 with get_db() as c:
     assert c.execute("SELECT COUNT(*) FROM fin_transactions WHERE account_id = 'BRAND-NEW'").fetchone()[0] == 1
 starts.clear(); sync._sync()
-assert len(starts) == 1, starts  # nothing new: one normal request
+assert len(starts) == 1 and (T - starts[0]).days >= 89, starts
 print("sync refetch ok")

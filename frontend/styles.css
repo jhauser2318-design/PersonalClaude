@@ -583,6 +583,9 @@ a.btn { text-decoration: none; color: inherit; }
 .fin-checks ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
 .fin-checks li button { margin-left: 6px; vertical-align: middle; }
 .fin-ok { color: var(--success); margin: 0 0 10px; }
+.fin-deposits { list-style: none; padding: 0 !important; margin: 8px 0 4px !important; gap: 4px !important; }
+.fin-deposits li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); }
+.fin-deposits li span { flex: 1 1 220px; min-width: 0; }
 .fin-tabs { margin-bottom: 18px; }
 .fin-fine { color: var(--text-3); font-size: 12.5px; margin: 10px 0 0; }
 .fin-setup { padding: 22px 24px; max-width: 720px; }

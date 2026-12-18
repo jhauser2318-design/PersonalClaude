@@ -178,13 +178,14 @@ async function renderOverview(box, root) {
       ${m.is_current ? `<span class="muted small">day ${m.day} of ${m.days}</span>` : ""}
     </div>
     <div class="fin-kpis">
-      ${kpi("Money in", money(m.income), "var(--success)", "income, not counting transfers")}
+      ${kpi("Money in", money(m.income), "var(--success)", m.unsorted_in ? `+ ${money(m.unsorted_in, false)} in deposits not sorted yet` : "income, not counting transfers")}
       ${kpi("Money out", money(m.spending), "var(--accent)", "spending after refunds")}
       ${kpi("Net cash flow", signed(m.net), m.net >= 0 ? "var(--success)" : "var(--danger)", m.net >= 0 ? "you kept this much" : "spent more than came in")}
       ${budgetLeft != null
         ? kpi("Budget left", money(budgetLeft), budgetLeft >= 0 ? "var(--accent-2)" : "var(--danger)", `of ${money(m.budget_total, false)} budgeted`)
         : kpi("Net worth", signed(data.balances.net), "var(--accent-2)", "cash − cards − loans")}
     </div>
+    ${dataChecks(data.data_checks)}
     ${data.uncategorized ? `<div class="fin-alert">${data.uncategorized} transaction${data.uncategorized === 1 ? " isn't" : "s aren't"} sorted into a category yet.
       <button class="btn small" id="fin-cat">${icon("sparkle")} Sort with AI</button></div>` : ""}
     <div class="fin-grid">
@@ -236,6 +237,31 @@ async function renderOverview(box, root) {
     renderTab(root);
   });
   box.querySelector("#fin-disconnect")?.addEventListener("click", () => openDisconnect(root));
+  box.querySelectorAll("[data-income]").forEach((b) => {
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await api.patch(`/finances/transactions/${encodeURIComponent(b.dataset.income)}`, { category: "Income", apply_to_similar: true });
+        toast("Counted as income, now and from this payer from now on");
+      } catch (err) { toast(err.message, 7000); }
+      renderTab(root);
+    };
+  });
+  box.querySelectorAll("[data-check-month]").forEach((b) => {
+    b.onclick = () => { ui.month = b.dataset.checkMonth; renderTab(root); };
+  });
+}
+
+function dataChecks(checks = []) {
+  if (!checks.length) return "";
+  return `<div class="fin-alert fin-checks fin-data-checks"><b>Data check: ${checks.length} thing${checks.length === 1 ? "" : "s"} may be throwing the numbers off</b>
+    <ul>${checks.map((c) => `<li>${esc(c.text)}
+      ${c.month && c.month !== ui.month ? ` <button class="btn small" data-check-month="${esc(c.month)}">Show ${esc(monthLabel(c.month))}</button>` : ""}
+      ${c.account_ids?.length ? ` <button class="btn small" data-account="${esc(c.account_ids[0])}">Account</button>` : ""}
+      ${c.deposits?.length ? `<ul class="fin-deposits">${c.deposits.map((d) => `
+        <li><span>${esc(fmtDate(d.posted))} · <b>${esc(d.merchant)}</b> · ${esc(d.account_name)} · counted as ${esc(d.category)}</span>
+          <b class="mono">${money(d.amount)}</b>
+          <button class="btn small" data-income="${esc(d.id)}">Count as income</button></li>`).join("")}</ul>` : ""}</li>`).join("")}</ul></div>`;
 }
 
 export function kpi(label, value, color, sub) {

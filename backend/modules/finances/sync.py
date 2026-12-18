@@ -3,6 +3,12 @@
 A sync runs when the app starts and when you open the Finances page (if the
 last one is more than a few hours old), or when you click "Sync now".
 SimpleFIN itself refreshes from your banks about once a day.
+
+Every sync asks for the last 90 days (about all SimpleFIN keeps). That way a
+stretch a bank missed (for example while its connection needed you to sign in
+again) is filled in by the next sync, instead of being skipped for good.
+Transactions already saved are updated, never duplicated, and your own
+categories and notes are kept.
 """
 import logging
 import threading
@@ -12,8 +18,7 @@ from ...database import demo_on, get_db
 from ..assistant.claude_client import AssistantError
 from . import assistant, service, simplefin
 
-FIRST_SYNC_DAYS = 90   # how far back the first sync reaches (SimpleFIN keeps about 90 days)
-OVERLAP_DAYS = 14      # later syncs re-read the last 2 weeks, catching pending charges that posted
+SYNC_DAYS = 90         # how far back every sync reaches (SimpleFIN keeps about 90 days)
 STALE_HOURS = 6
 
 log = logging.getLogger(__name__)
@@ -48,20 +53,10 @@ def run_sync() -> dict:
 
 
 def _sync() -> dict:
-    with get_db() as conn:
-        latest = service.latest_posted(conn)
-    start = (date.fromisoformat(latest) - timedelta(days=OVERLAP_DAYS)) if latest else \
-        date.today() - timedelta(days=FIRST_SYNC_DAYS)
+    start = date.today() - timedelta(days=SYNC_DAYS)
     start_ts = datetime.combine(start, datetime.min.time()).timestamp()
     try:
         data = simplefin.fetch_accounts(start_ts)
-        # An account we haven't seen before (a new card, or a bank you reconnected)
-        # gets its full history, not just the last 2 weeks.
-        with get_db() as conn:
-            known = {r[0] for r in conn.execute("SELECT id FROM fin_accounts")}
-        if latest and any(str(a.get("id") or "") not in known for a in data["accounts"]):
-            full = datetime.combine(date.today() - timedelta(days=FIRST_SYNC_DAYS), datetime.min.time()).timestamp()
-            data = simplefin.fetch_accounts(full)
     except simplefin.FinanceError as e:
         with get_db() as conn:
             service.save_sync_status(conn, ok=False, error=str(e))

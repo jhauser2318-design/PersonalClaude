@@ -118,6 +118,7 @@ def overview(month: str | None = None):
     data = _run(service.overview)
     if month:
         data["month"] = _run(service.month_summary, month)
+    data["data_checks"] = _run(service.data_checks, month)
     return data
 
 

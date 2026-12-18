@@ -60,10 +60,17 @@ def _sync() -> dict:
     except simplefin.FinanceError as e:
         with get_db() as conn:
             service.save_sync_status(conn, ok=False, error=str(e))
+            # A brief internet drop fixes itself (and "no sync in 2 days" catches it if not);
+            # anything else needs you, so say so now.
+            if not isinstance(e, simplefin.Unreachable):
+                sync_alert(conn, "⚠️ Bank sync failed", str(e), "failed")
         raise
     with get_db() as conn:
         result = service.store_sync(conn, data["accounts"])
         service.save_sync_status(conn, ok=True, messages=data["messages"])
+        for msg in data["messages"]:  # e.g. "Connection to Commerce Bank may need attention. Auth required"
+            sync_alert(conn, "🏦 A bank needs attention", f"{msg} Sign in to SimpleFIN (Finances → SimpleFIN) to fix it.",
+                       msg[:80])
     result["messages"] = data["messages"]
     try:
         result["categorized"] = assistant.categorize()
@@ -74,6 +81,16 @@ def _sync() -> dict:
         from . import planning
         planning.sync_goal_progress(conn)
     return result
+
+
+def sync_alert(conn, title: str, body: str, key: str) -> bool:
+    """A notification about a bank sync problem: at most once a day per problem."""
+    from ..followups import service as followups
+    settings = followups.get_settings(conn)
+    if settings["notify_finance"] != "1":
+        return False
+    return followups.add_notification(conn, "finance", title, body, "finances",
+                                      dedupe=f"finsync:{date.today().isoformat()}:{key}")
 
 
 def budget_alerts(conn) -> int:

@@ -35,6 +35,10 @@ class NotConnected(FinanceError):
     pass
 
 
+class Unreachable(FinanceError):
+    """SimpleFIN couldn't be reached (no internet, a timeout). Usually fixes itself."""
+
+
 # ---------------------------------------------------------------------------
 # Low-level HTTP (one function, so tests can swap it out)
 # ---------------------------------------------------------------------------
@@ -52,7 +56,7 @@ def http_request(method: str, url: str, *, auth: str | None = None, timeout: int
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise FinanceError(f"Couldn't reach SimpleFIN ({getattr(e, 'reason', e)}). Check your internet connection.")
+        raise Unreachable(f"Couldn't reach SimpleFIN ({getattr(e, 'reason', e)}). Check your internet connection.")
 
 
 # ---------------------------------------------------------------------------

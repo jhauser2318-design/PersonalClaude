@@ -217,6 +217,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
   padding: 9px 0; font-size: 15.5px;
 }
 .command input::placeholder { color: var(--text-3); }
+.command input[type=text]:focus { box-shadow: none; }
 .kbd { font: 600 11px/1 var(--font-mono); color: var(--text-3); border: 1px solid var(--border-strong); border-radius: 6px; padding: 4px 7px; }
 .command:focus-within .kbd { display: none; }
 .command-send {
@@ -224,6 +225,16 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
   display: grid; place-items: center; cursor: pointer; flex: none; box-shadow: 0 0 16px rgba(129, 140, 248, .35);
 }
 .command-send:disabled { opacity: .7; cursor: default; }
+.command-mic {
+  width: 40px; height: 40px; border-radius: 11px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2);
+  display: grid; place-items: center; cursor: pointer; flex: none; transition: .15s;
+}
+.command-mic:hover { color: var(--text); border-color: var(--accent); }
+.command-mic:disabled { opacity: .5; cursor: default; }
+.command-mic svg { width: 19px; height: 19px; }
+.command.listening .command-mic { background: var(--danger); border-color: var(--danger); color: #fff; animation: mic-pulse 1.2s ease-out infinite; }
+.command.listening .ai-orb { animation: orb 1.2s ease-in-out infinite; }
+@keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 60%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
 .command.busy .command-send svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -954,7 +965,8 @@ input[type=range] { width: 100%; accent-color: var(--area, var(--accent)); }
   .command-result .cr-actions { width: 100%; justify-content: flex-end; }
   .task { padding: 10px 12px; gap: 10px; }
   .ai-orb { display: none; }
-  .command { padding-left: 14px; }
+  .command { padding-left: 14px; gap: 6px; }
+  .command-mic, .command-send { width: 36px; height: 36px; }
   .routine-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }
 }

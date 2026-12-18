@@ -103,6 +103,12 @@ def log_habit(habit_id: int, body: LogIn):
     return _run(service.get_habit, habit_id)
 
 
+@router.get("/{habit_id}/history")
+def history(habit_id: int):
+    """Every month since the routine started, newest first."""
+    return _run(service.history_months, habit_id)
+
+
 @router.get("/{habit_id}/log")
 def get_log(habit_id: int, date: str):
     """One day's check-off (for going back and fixing a day)."""

@@ -7,7 +7,7 @@ A routine has a schedule:
 
 Each time you do it, a log is saved for that date. A log can carry an amount
 (e.g. 2.5 hours of CPA study) if the routine has a daily target.
-Streaks, completion rates and the history grid are all calculated from logs.
+Streaks, completion rates and the history calendar are all calculated from logs.
 """
 from datetime import date, timedelta
 
@@ -17,7 +17,6 @@ from ..goals.service import ValidationError, get_goal_row, now_iso
 
 FREQUENCIES = ["daily", "weekdays", "times_per_week"]
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-HISTORY_DAYS = 84  # 12 weeks shown in the history grid
 
 register_schema(
     """
@@ -223,27 +222,9 @@ def stats(conn, habit: dict, today: date | None = None) -> dict:
         scheduled = [d for d in scheduled if is_scheduled(habit, d) and d != today]
         rate = round(100 * sum(1 for d in scheduled if done(d)) / len(scheduled)) if scheduled else None
 
-    # --- History grid (last 12 weeks, ending this Sunday) ---
-    grid_end = _week_start(today) + timedelta(days=6)
-    grid_start = grid_end - timedelta(days=HISTORY_DAYS - 1)
-    history = []
-    for i in range(HISTORY_DAYS):
-        day = grid_start + timedelta(days=i)
-        log = logs.get(day.isoformat())
-        if day > today:
-            state = "future"
-        elif _is_done(habit, log):
-            state = "done"
-        elif log:
-            state = "partial"
-        elif day < start or not is_scheduled(habit, day) or weekly:
-            state = "off"
-        elif day == today:
-            state = "pending"
-        else:
-            state = "missed"
-        history.append({"date": day.isoformat(), "state": state,
-                        "amount": log["amount"] if log else None})
+    # --- History calendar: this month, in whole weeks (Monday to Sunday) ---
+    history = _calendar_days(habit, logs, start, today, today.replace(day=1))
+    months_tracked = (today.year - start.year) * 12 + today.month - start.month + 1
 
     week = _week_start(today)
     today_log = logs.get(today.isoformat())
@@ -265,7 +246,61 @@ def stats(conn, habit: dict, today: date | None = None) -> dict:
         "week_done": done_this_week,
         "week_amount": round(week_amount, 2),
         "history": history,
+        "months_tracked": max(1, months_tracked),
     }
+
+
+def _month_end(first: date) -> date:
+    nxt = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return nxt - timedelta(days=1)
+
+
+def _day_state(habit: dict, log: dict | None, day: date, start: date, today: date) -> str:
+    if day > today:
+        return "future"
+    if _is_done(habit, log):
+        return "done"
+    if log:
+        return "partial"
+    if day < start or not is_scheduled(habit, day) or habit["frequency"] == "times_per_week":
+        return "off"
+    return "pending" if day == today else "missed"
+
+
+def _calendar_days(habit, logs, start, today, first: date) -> list[dict]:
+    """One month as calendar weeks: Monday before the 1st through Sunday after the last day."""
+    last = _month_end(first)
+    day, end = _week_start(first), _week_start(last) + timedelta(days=6)
+    out = []
+    while day <= end:
+        log = logs.get(day.isoformat())
+        out.append({"date": day.isoformat(), "state": _day_state(habit, log, day, start, today),
+                    "amount": log["amount"] if log else None, "in_month": day.month == first.month})
+        day += timedelta(days=1)
+    return out
+
+
+def history_months(conn, habit_id: int, today: date | None = None) -> list[dict]:
+    """Every month since the routine started (newest first), for the "all time" view."""
+    habit = get_habit_row(conn, habit_id)
+    if habit is None:
+        raise ValidationError(f"Routine #{habit_id} doesn't exist")
+    today = today or date.today()
+    logs = {r["date"]: dict(r) for r in conn.execute("SELECT * FROM habit_logs WHERE habit_id = ?", (habit_id,))}
+    start = date.fromisoformat(habit["created_at"][:10])
+    if logs:
+        start = min(start, date.fromisoformat(min(logs)))
+    months = []
+    first = today.replace(day=1)
+    while first >= start.replace(day=1):
+        days = _calendar_days(habit, logs, start, today, first)
+        inside = [d for d in days if d["in_month"]]
+        months.append({"month": first.isoformat()[:7], "days": days,
+                       "done": sum(1 for d in inside if d["state"] == "done"),
+                       "missed": sum(1 for d in inside if d["state"] == "missed"),
+                       "amount": round(sum(d["amount"] or 0 for d in inside), 2)})
+        first = (first - timedelta(days=1)).replace(day=1)
+    return months
 
 
 def get_habit(conn, habit_id: int) -> dict | None:

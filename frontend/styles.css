@@ -422,20 +422,6 @@ a.btn { text-decoration: none; color: inherit; }
 .log-amount input[type=number] { width: 96px; padding: 6px 9px; }
 .log-amount .unit { color: var(--text-3); font: 12px var(--font-mono); }
 
-.heat { display: grid; grid-template-rows: repeat(7, 13px); grid-auto-flow: column; grid-auto-columns: 13px; gap: 3px; }
-.heat span, .heat button { border-radius: 3px; background: var(--surface-3); border: 0; padding: 0; width: 13px; height: 13px; }
-.heat button { cursor: pointer; }
-.heat button:hover, .heat button:focus-visible { outline: 2px solid var(--area); outline-offset: 1px; }
-.heat span.off, .heat button.off { background: var(--surface-2); }
-.heat span.future { background: transparent; }
-.heat span.done, .heat button.done { background: var(--area); box-shadow: 0 0 6px color-mix(in srgb, var(--area) 70%, transparent); }
-.heat span.partial, .heat button.partial { background: color-mix(in srgb, var(--area) 40%, transparent); }
-.heat span.missed, .heat button.missed { background: color-mix(in srgb, var(--danger) 22%, transparent); }
-.heat span.pending, .heat button.pending { outline: 1px dashed var(--area); outline-offset: -1px; background: transparent; }
-.heat-wrap { display: flex; gap: 6px; align-items: flex-start; }
-.heat-caption { margin-left: auto; align-self: flex-end; text-align: right; font: 10px/1.5 var(--font-mono); color: var(--text-3); letter-spacing: .06em; }
-.heat-days { display: grid; grid-template-rows: repeat(7, 13px); gap: 3px; font: 9px/1 var(--font-mono); color: var(--text-3); }
-.heat-days span { display: flex; align-items: center; }
 
 .day-toggles { display: flex; gap: 6px; flex-wrap: wrap; }
 .day-toggles label { position: relative; }
@@ -1324,4 +1310,33 @@ dialog.search-dlg::before { display: none; }
   .toast { bottom: calc(env(safe-area-inset-bottom) + 76px); }
 }
 
-.heat-tip { text-transform: none; letter-spacing: 0; opacity: .8; }
+
+/* Routine history: this month's calendar, and every month ("all time") */
+.rt-cal { margin-top: 4px; }
+.rt-cal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.rt-cal-head b { font: 600 14px var(--font-display); }
+.rt-cal-all-btn { margin-left: auto; }
+.rt-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.rt-cal-grid .dow, .heat-month .dow { font: 9px/1 var(--font-mono); color: var(--text-3); text-align: center; padding-bottom: 2px; }
+.rt-cal-grid button, .rt-cal-grid span:not(.dow) { height: 30px; border-radius: 7px; border: 0; padding: 0; font: 500 11.5px var(--font-mono);
+  color: var(--text-2); background: var(--surface-3); display: flex; align-items: center; justify-content: center; }
+.heat-month { display: grid; grid-template-columns: repeat(7, 12px); gap: 3px; }
+.heat-month button, .heat-month span:not(.dow) { width: 12px; height: 12px; border-radius: 3px; border: 0; padding: 0; background: var(--surface-3); }
+.rt-cal-grid button, .heat-month button { cursor: pointer; }
+.rt-cal-grid button:hover, .rt-cal-grid button:focus-visible, .heat-month button:hover, .heat-month button:focus-visible { outline: 2px solid var(--area); outline-offset: 1px; }
+:is(.rt-cal-grid, .heat-month) .off { background: var(--surface-2); color: var(--text-3); }
+:is(.rt-cal-grid, .heat-month) span.future { background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--text-3); }
+:is(.rt-cal-grid, .heat-month) span.future.out { visibility: hidden; }
+:is(.rt-cal-grid, .heat-month) .done { background: var(--area); color: #0b0f19; font-weight: 700; box-shadow: 0 0 6px color-mix(in srgb, var(--area) 60%, transparent); }
+:is(.rt-cal-grid, .heat-month) .partial { background: color-mix(in srgb, var(--area) 40%, transparent); color: var(--text); }
+:is(.rt-cal-grid, .heat-month) .missed { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+:is(.rt-cal-grid, .heat-month) .pending { outline: 1px dashed var(--area); outline-offset: -1px; background: transparent; }
+.rt-cal-grid .today { outline: 2px solid var(--text); outline-offset: 1px; }
+:is(.rt-cal-grid, .heat-month) .out { opacity: .35; }
+.heat-month .out { visibility: hidden; }
+.rt-cal-tip { margin-top: 6px; }
+.rt-cal-all { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.rt-cal-all-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.rt-months { display: flex; flex-wrap: wrap; gap: 14px 18px; }
+.rt-month-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); margin-bottom: 4px; width: 102px; }
+.rt-month-head b { color: var(--area); font-family: var(--font-mono); font-weight: 600; }

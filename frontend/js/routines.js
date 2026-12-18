@@ -1,5 +1,5 @@
 // Routines (recurring tasks): quick check-off rows, full cards with a
-// 12-week history grid, and the add/edit dialog.
+// month calendar (expandable to all time), and the add/edit dialog.
 import { api } from "./api.js";
 import { icon } from "./icons.js";
 import { state } from "./state.js";
@@ -7,6 +7,8 @@ import { areaOptions, areaStyle, areaTag, esc, fmtDate, openDialog, showError, t
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const expanded = new Set(); // routines whose "all time" view is open (kept across refreshes)
+const monthName = (ym, short = false) => new Date(`${ym}-15T12:00`).toLocaleDateString(undefined, { month: short ? "short" : "long", year: "numeric" });
 
 function fmtAmount(n) {
   return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
@@ -60,7 +62,7 @@ export function routineCard(h) {
   const unitSuffix = weekly ? "wk" : "d";
   const thisWeek = h.target_amount
     ? fmtAmount(h.week_amount)
-    : weekly ? `${h.week_done}/${h.times_per_week}` : `${h.history.slice(-7).filter((d) => d.state === "done").length}/7`;
+    : weekly ? `${h.week_done}/${h.times_per_week}` : `${h.week_done}/7`;
   const weekLabel = h.target_amount ? `${esc(h.unit || "total")} this wk` : "This week";
   return `
   <article class="card routine ${h.active ? "" : "paused"}" data-habit-id="${h.id}" style="${areaStyle(h.area)}">
@@ -92,19 +94,56 @@ export function routineCard(h) {
         <button class="btn small" type="submit">${icon("plus")} Log</button>
         <span class="unit" style="margin-left:auto">today: ${fmtAmount(h.amount_today || 0)}/${fmtAmount(h.target_amount)}</span>
       </form>` : ""}
-    <div class="heat-wrap" aria-label="Last 12 weeks">
-      <div class="heat-days">${DAY_LETTERS.map((d, i) => `<span>${i % 2 === 0 ? d : ""}</span>`).join("")}</div>
-      <div class="heat">${h.history.map((d) => d.state === "future" ? `<span class="future"></span>`
-        : `<button type="button" class="${d.state}" data-day="${d.date}" title="${d.date}${d.amount != null ? ` · ${fmtAmount(d.amount)} ${esc(h.unit || "")}` : ""}${d.state === "missed" ? " · missed" : ""} · tap to change"
-            aria-label="${esc(h.title)}, ${d.date}: ${d.state}"></button>`).join("")}</div>
-      <div class="heat-caption">LAST<br>12 WEEKS<br><span class="heat-tip">tap a day<br>to fix it</span></div>
-    </div>
+    ${monthCalendar(h)}
   </article>`;
+}
+
+// ---------- History calendar ----------
+function dayCell(h, d, numbers) {
+  const out = d.in_month ? "" : " out";
+  const label = `${d.date}${d.amount != null ? ` · ${fmtAmount(d.amount)} ${h.unit || ""}` : ""}${d.state === "missed" ? " · missed" : ""}`;
+  if (d.state === "future") return `<span class="future${out}">${numbers && d.in_month ? Number(d.date.slice(8)) : ""}</span>`;
+  return `<button type="button" class="${d.state}${out}${d.date === todayISO() ? " today" : ""}" data-day="${d.date}" title="${esc(label)} · tap to change"
+    aria-label="${esc(h.title)}, ${d.date}: ${d.state}">${numbers ? Number(d.date.slice(8)) : ""}</button>`;
+}
+
+function monthCalendar(h) {
+  const inMonth = h.history.filter((d) => d.in_month);
+  const done = inMonth.filter((d) => d.state === "done").length;
+  const missed = inMonth.filter((d) => d.state === "missed").length;
+  const month = (inMonth[0]?.date || todayISO()).slice(0, 7);
+  const open = expanded.has(h.id);
+  return `
+    <div class="rt-cal">
+      <div class="rt-cal-head"><b>${esc(monthName(month))}</b>
+        <span class="muted small">${done} done${missed ? ` · ${missed} missed` : ""}</span>
+        ${h.months_tracked > 1 || open ? `<button type="button" class="btn small rt-cal-all-btn" data-alltime aria-expanded="${open}">${open ? "Hide all time ▴" : "All time ▾"}</button>` : ""}</div>
+      <div class="rt-cal-grid">${DAY_LETTERS.map((d) => `<span class="dow">${d}</span>`).join("")}${h.history.map((d) => dayCell(h, d, true)).join("")}</div>
+      <div class="muted small rt-cal-tip">Tap a day to check it off or fix it.</div>
+      <div class="rt-cal-all" data-alltime-box ${open ? "" : "hidden"}>${open ? `<div class="muted small">Loading…</div>` : ""}</div>
+    </div>`;
+}
+
+async function loadAllTime(h, box) {
+  box.innerHTML = `<div class="muted small">Loading…</div>`;
+  const months = await api.get(`/habits/${h.id}/history`);
+  const total = months.reduce((n, m) => n + m.done, 0);
+  box.innerHTML = `
+    <div class="rt-cal-all-head"><b>All time</b><span class="muted small">${total} day${total === 1 ? "" : "s"} done since ${esc(monthName(months[months.length - 1].month))}</span></div>
+    <div class="rt-months">${months.map((m) => `
+      <div class="rt-month">
+        <div class="rt-month-head"><span>${esc(monthName(m.month, true))}</span><b>${m.done}${h.target_amount && m.amount ? ` · ${fmtAmount(m.amount)} ${esc(h.unit || "")}` : ""}</b></div>
+        <div class="heat-month">${DAY_LETTERS.map((d) => `<span class="dow">${d}</span>`).join("")}${m.days.map((d) => dayCell(h, d, false)).join("")}</div>
+      </div>`).join("")}</div>`;
 }
 
 // ---------- Clicks (works for both rows and cards) ----------
 export function bindRoutines(container, habits, onChange = () => state.refresh()) {
   const byId = Object.fromEntries(habits.map((h) => [h.id, h]));
+  container.querySelectorAll("[data-alltime-box]:not([hidden])").forEach((box) => {
+    const h = byId[box.closest("[data-habit-id]")?.dataset.habitId];
+    if (h) loadAllTime(h, box).catch((err) => { box.textContent = err.message; });
+  });
   container.addEventListener("click", async (e) => {
     const el = e.target.closest("[data-habit-id]");
     if (!el) return;
@@ -120,6 +159,14 @@ export function bindRoutines(container, habits, onChange = () => state.refresh()
           toast(updated.streak > 1 ? `🔥 ${updated.streak} streak! Nice.` : `“${h.title}” done ✓`);
         }
         onChange();
+      } else if (e.target.closest("[data-alltime]")) {
+        const btn = e.target.closest("[data-alltime]");
+        const box = el.querySelector("[data-alltime-box]");
+        const open = box.hidden;
+        box.hidden = !open;
+        btn.setAttribute("aria-expanded", open);
+        btn.textContent = open ? "Hide all time ▴" : "All time ▾";
+        if (open) { expanded.add(h.id); await loadAllTime(h, box); } else expanded.delete(h.id);
       } else if (e.target.closest("[data-day]")) {
         openDayLog(h, e.target.closest("[data-day]").dataset.day, onChange);
       } else if (e.target.closest("[data-backfill]")) {

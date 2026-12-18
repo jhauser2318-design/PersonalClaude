@@ -23,7 +23,23 @@ g = c.get(f"/api/habits/{h['id']}/log?date={y}").json()
 assert g["logged"] is True and g["note"] == "late entry", g
 hb = c.get(f"/api/habits/{h['id']}").json()
 assert hb["streak"] >= 2, hb["streak"]
-assert {d["date"]: d["state"] for d in hb["history"]}.get(y) == "done", hb["history"][-3:]
+all_days = {d["date"]: d["state"] for m in c.get(f"/api/habits/{h['id']}/history").json() for d in m["days"] if d["in_month"]}
+assert all_days.get(y) == "done", y
+
+# The card's calendar is this month, in whole Monday-to-Sunday weeks.
+cal = hb["history"]
+assert len(cal) % 7 == 0 and date.fromisoformat(cal[0]["date"]).weekday() == 0
+inside = [d["date"] for d in cal if d["in_month"]]
+assert inside[0] == T.replace(day=1).isoformat() and all(x[:7] == T.isoformat()[:7] for x in inside)
+assert {d["date"]: d["state"] for d in cal}[T.isoformat()] == "pending"
+
+# All time: every month back to the oldest check-off, newest first, with counts.
+old = (T.replace(day=1) - timedelta(days=70)).replace(day=10).isoformat()
+c.post(f"/api/habits/{h['id']}/log", json={"date": old})
+months = c.get(f"/api/habits/{h['id']}/history").json()
+assert months[0]["month"] == T.isoformat()[:7] and months[-1]["month"] == old[:7] and len(months) == 4, [m["month"] for m in months]
+assert months[-1]["done"] == 1 and c.get(f"/api/habits/{h['id']}").json()["months_tracked"] == 4
+assert c.get("/api/habits/9999/history").status_code == 400
 assert not hb["logged_today"]
 
 # Undo a day.

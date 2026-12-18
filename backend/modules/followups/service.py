@@ -59,6 +59,7 @@ LINKS = {"task": "tasks", "followup": "followups", "routine": "routines"}
 
 # Settings (in app_settings) and their defaults.
 SETTINGS = {"notify_enabled": "0", "notify_briefing": "", "notify_budget": "1", "notify_desktop": "1",
+            "notify_finance": "1",  # bank sync problems
             "notify_calendar": "0"}  # minutes before Google Calendar events (0 = off)
 
 
@@ -79,7 +80,7 @@ def save_settings(conn, fields: dict) -> dict:
             raise ValidationError("Morning briefing time must look like 08:00")
         if key == "notify_calendar":
             value = str(value) if str(value) in ("0", "5", "10", "15", "30", "60") else "0"
-        if key in ("notify_enabled", "notify_budget", "notify_desktop"):
+        if key in ("notify_enabled", "notify_budget", "notify_desktop", "notify_finance"):
             value = "1" if value in ("1", "True", "true") else "0"
         set_setting(conn, key, value)
     return get_settings(conn)

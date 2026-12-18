@@ -136,7 +136,7 @@ def collect(conn, now: datetime) -> int:
 
     # Birthdays, reach-out nudges, home upkeep, expiring documents, bills, weekly review.
     if now.strftime("%H:%M") >= "09:00":
-        for check in (_birthdays, _reach_out, _maintenance, _important_dates, _bills):
+        for check in (_birthdays, _reach_out, _maintenance, _important_dates, _bills, _finance_stale):
             try:
                 check(conn, now, today)
             except sqlite3.OperationalError:  # that module's tables don't exist yet
@@ -254,6 +254,22 @@ def _bills(conn, now, today):
         auto = " · autopay" if b["autopay"] else ""
         _add(conn, "bill", f"💳 {b['name']} due {due_day.strftime('%a %b %d')}", f"${b['amount']:,.2f}{auto}",
              "finances/bills", None, f"bill:{b['name']}:{b['date']}", now)
+
+
+def _finance_stale(conn, now, today):
+    """Bank data hasn't updated in 2 days (the PC was off, the internet was down, or syncing keeps failing)."""
+    from .database import demo_on
+    if demo_on() or not (ROOT / "data" / "simplefin.json").exists():
+        return
+    if (get_setting(conn, "notify_finance") or "1") != "1":
+        return
+    last = get_setting(conn, "fin_last_sync") or ""
+    if last and datetime.fromisoformat(last[:19]) > now - timedelta(days=2):
+        return
+    error = get_setting(conn, "fin_last_error") or ""
+    since = f"since {datetime.fromisoformat(last[:19]).strftime('%a %b %d')}" if last else "yet"
+    _add(conn, "finance", "⚠️ Bank data isn't updating", f"No successful sync {since}." + (f" Last error: {error}" if error else
+         " Open Finances and tap Sync now."), "finances", None, f"finstale:{today.isoformat()}", now)
 
 
 def _weekly_review(conn, now, today):

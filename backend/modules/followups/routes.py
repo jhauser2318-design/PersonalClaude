@@ -42,6 +42,7 @@ class ReminderIn(BaseModel):
 class SettingsIn(BaseModel):
     notify_briefing: str | None = None
     notify_budget: bool | None = None
+    notify_finance: bool | None = None
     notify_desktop: bool | None = None
     notify_calendar: int | None = None
 

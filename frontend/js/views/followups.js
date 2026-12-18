@@ -110,6 +110,8 @@ function notifyCard(n, ph, dev, checks = [], sleep = {}) {
             .map(([v, t]) => `<option value="${v}" ${v === (n.settings.notify_calendar || "0") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="fin-check"><input type="checkbox" id="n-budget" ${n.settings.notify_budget === "1" ? "checked" : ""}>
           <span>Budget alerts: tell me when a category goes over its monthly budget (checked after each morning bank sync)</span></label>
+        <label class="fin-check"><input type="checkbox" id="n-finance" ${n.settings.notify_finance !== "0" ? "checked" : ""}>
+          <span>Bank sync problems: tell me when syncing fails, a bank needs me to sign in again, or bank data hasn't updated in 2 days</span></label>
       </div>
     </section>`;
 }
@@ -260,6 +262,10 @@ export async function render(view) {
   root.querySelector("#n-brief").addEventListener("change", async (e) => {
     await api.patch("/notifications/settings", { notify_briefing: e.target.value });
     toast(e.target.value ? `Morning briefing at ${e.target.value}` : "Morning briefing off");
+  });
+  root.querySelector("#n-finance").addEventListener("change", async (e) => {
+    await api.patch("/notifications/settings", { notify_finance: e.target.checked });
+    toast(e.target.checked ? "Bank sync alerts on" : "Bank sync alerts off");
   });
   root.querySelector("#n-budget").addEventListener("change", async (e) => {
     await api.patch("/notifications/settings", { notify_budget: e.target.checked });

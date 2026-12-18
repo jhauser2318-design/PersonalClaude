@@ -15,7 +15,7 @@ A personal dashboard that runs on your own computer and opens in your web browse
 - **Follow-ups & notifications**: a list of things you need to follow up on or are waiting on from others, and **reminders** on tasks, routines and follow-ups that pop up as **Windows notifications**, even when the app is closed. Optional morning briefing and budget alerts.
 - **On your iPhone**: the same app and data on your phone as a home-screen app, linked privately to your PC through Tailscale, updating live on both.
 - **Dashboard**: a "command center" with a progress ring for each area, today's schedule, today's routines, what's due today and this week, overdue items, and an activity feed.
-- **Live command bar**: type normal sentences and Claude (Anthropic's AI) makes the changes for you. Every change can be undone.
+- **Live command bar**: type (or say) normal sentences and Claude (Anthropic's AI) makes the changes for you. Every change can be undone.
 
 
 ---
@@ -109,6 +109,8 @@ Install Python 3.10 or newer, copy `.env.example` to `.env` and add your key, th
 ## Using the app
 
 ### The command bar
+
+**Talk instead of typing:** tap the 🎤 button in the bar (or press **Ctrl+Shift+Space** on the PC), say what you want, and your words appear in the box. Check them, then press Enter or the arrow to send. Tap the mic again to stop early. It uses the speech recognition built into the browser: Edge's in the desktop app (the first time, allow the microphone), Safari's on iPhone (needs *Siri & Dictation* turned on; allow the microphone when asked). That service turns your voice into text (Microsoft for Edge, Apple for iPhone); only the text reaches the app. If voice input isn't available on a device, the button tells you to use the keyboard's own dictation instead (the 🎤 key on the iPhone keyboard, or **Windows + H** on the PC).
 
 The bar at the top is always visible. Press **/** anywhere to jump to it. Type a sentence and press **Enter**:
 

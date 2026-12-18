@@ -10,6 +10,7 @@ import { esc, toast } from "./ui.js";
 import { openDraft, openMessage } from "./email-ui.js";
 import { checkForUpdates, updateState } from "./updates.js";
 import * as comingSoon from "./views/coming-soon.js";
+import { setupVoice } from "./voice.js";
 
 const $ = (sel) => document.querySelector(sel);
 const view = $("#view");
@@ -211,7 +212,7 @@ async function runCommand(text) {
   if (Date.now() - lastActivity > 10 * 60 * 1000) history = []; // forget stale context
   form.classList.add("busy");
   send.innerHTML = icon("loader");
-  send.disabled = input.disabled = true;
+  send.disabled = input.disabled = $("#command-mic").disabled = true;
   try {
     const result = await api.post("/command", { text, history });
     lastActivity = Date.now();
@@ -230,7 +231,7 @@ async function runCommand(text) {
   } finally {
     form.classList.remove("busy");
     send.innerHTML = icon("send");
-    send.disabled = input.disabled = false;
+    send.disabled = input.disabled = $("#command-mic").disabled = false;
     input.focus();
   }
 }
@@ -238,6 +239,7 @@ async function runCommand(text) {
 function setupCommandBar() {
   const input = $("#command-input");
   $("#command-send").innerHTML = icon("send");
+  setupVoice($("#command-mic"), input, $("#command-form"));
   $("#command-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
